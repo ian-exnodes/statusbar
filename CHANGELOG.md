@@ -11,6 +11,15 @@ claude plugin update statusbar@ian-exnodes
 
 Then `/reload-plugins` in an open session, or start a new `claude`.
 
+## 0.9.15 (2026-12-24)
+
+### Changed
+
+- A new version of a model family starts at the effort you saved for its older version: a session on Opus 5.6
+  with nothing saved for it, where Opus 5.5 is saved at Medium, runs `/effort medium` once at start, and Claude Code
+  then keeps that level for Opus 5.6. A level you set for the new version yourself is never changed, and switching
+  model during a session changes nothing (the session's level carries over, as before).
+
 ## 0.9.14 (2026-11-17)
 
 ### Changed
