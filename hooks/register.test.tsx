@@ -22,6 +22,8 @@ type World = {
   setsModel?: string
   /** config.set refuses (a dialog must decide). */
   denySet?: boolean
+  /** ~/.claude.json, by path; a path not here rejects. */
+  files?: Record<string, string>
   /** store.get of latestModels rejects. */
   failSeen?: boolean
   /** Keys the plugin wrote to its store. */
@@ -51,6 +53,7 @@ function world(on: On, w: World): MockClock {
   on('store.get', (_$, e) => w.failSeen && e.key === 'latestModels' ? { deny: 'down' } : { value: held.get(e.key) })
   on('store.set', (_$, e) => { w.storeWrites.push(e.key); held.set(e.key, e.value); return { value: undefined } })
   on('env.get', (_$, e) => ({ value: w.env?.[e.name] }))
+  on('fs.read', (_$, e) => w.files?.[e.path] === undefined ? { deny: 'ENOENT' } : { value: w.files[e.path] as never })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/x/statusbar' }))
   on('session.model', () => ({ value: w.model ?? 'claude-opus-5-5' }))
@@ -357,8 +360,8 @@ describe('the 1s tick', () => {
 })
 
 describe('the model picker', () => {
-  test('lists a model from modelSettings and switches to that exact id with /model', async ($, on) => {
-    const w = fresh({ modelSettings: { 'claude-opus-4-1': { effortLevel: 'high' } } })
+  test('an older version the session is on keeps a button that switches to that exact id', async ($, on) => {
+    const w = fresh({ model: 'claude-opus-4-1', store: { latestModels: { opus: 'claude-opus-5-5' } } })
     world(on, w)
     await start($)
     await $.command.run(STATUSBAR)
@@ -366,6 +369,33 @@ describe('the model picker', () => {
     expect(await ui.find({ type: 'Button', text: 'Opus 4.1' })).toBeDefined()
     await ui.press({ key: 'model-claude-opus-4-1' })
     expect(w.commands).toContain('model claude-opus-4-1')
+    await ui.unmount()
+  })
+
+  const LIST = JSON.stringify({ additionalModelCostsCache: { 'claude-sonnet-5-6': {}, 'claude-opus-5-5': {}, 'claude-opus-5-6': {} } })
+  for (const [name, env, path] of [
+    ['HOME', { HOME: '/u' }, '/u/.claude.json'],
+    ['USERPROFILE', { USERPROFILE: '/w' }, '/w/.claude.json'],
+    ['CLAUDE_CONFIG_DIR', { HOME: '/u', CLAUDE_CONFIG_DIR: '/c' }, '/c/.claude.json'],
+  ] as const) {
+    test(`the newest versions show before they were ever run (${name})`, async ($, on) => {
+      const w = fresh({ env, files: { [path]: LIST }, modelSettings: { 'claude-sonnet-5-5': {} } })
+      world(on, w); await start($); await $.command.run(STATUSBAR)
+      const ui = await $.ui.mount(BAND)
+      expect(await ui.find({ type: 'Button', text: 'Sonnet 5.6' })).toBeDefined()
+      expect(await ui.find({ type: 'Button', text: 'Opus 5.6' })).toBeDefined()
+      expect(await ui.find({ type: 'Button', text: 'Sonnet 5.5' })).toBeUndefined()
+      await ui.unmount()
+    })
+  }
+
+  test('a version released mid-session shows the next time the picker opens', async ($, on) => {
+    const w = fresh({ env: { HOME: '/u' }, files: { '/u/.claude.json': '{}' } })
+    world(on, w); await start($)
+    w.files = { '/u/.claude.json': LIST }
+    await $.command.run(STATUSBAR)
+    const ui = await $.ui.mount(BAND)
+    expect(await ui.find({ type: 'Button', text: 'Opus 5.6' })).toBeDefined()
     await ui.unmount()
   })
 
