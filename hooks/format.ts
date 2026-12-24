@@ -43,6 +43,20 @@ export type EffortSettings = { effortLevel?: unknown; modelSettings?: Record<str
 export const defaultEffort = (settings: EffortSettings, model: string) =>
   parseEffort(settings.modelSettings?.[model]?.effortLevel) ?? parseEffort(settings.effortLevel)
 
+// /effort saves a level per id, so a family's new version starts at the default: the level of the newest older
+// version with one saved carries over. Any effortLevel of its own, auto included, means it has been set already
+export const inheritedEffort = (settings: EffortSettings, model: string): StatusEffort | undefined => {
+  const fam = model.startsWith('claude-') ? family(model) : undefined
+  const saved = settings.modelSettings ?? {}
+  const bare = model.replace(/\[[^\]]*\]$/, '')
+  if (!fam || saved[model]?.effortLevel !== undefined || saved[bare]?.effortLevel !== undefined) return undefined
+  return Object.keys(saved)
+    .filter(id => id.startsWith('claude-') && family(id) === fam && version(id) < version(model))
+    .sort((a, b) => version(b) - version(a))
+    .map(id => parseEffort(saved[id]?.effortLevel))
+    .find(level => level !== undefined)
+}
+
 // A button's alias is the family /model takes; an older-version slot has none
 export type PickerModel = { id: string; label: string; alias?: string }
 
