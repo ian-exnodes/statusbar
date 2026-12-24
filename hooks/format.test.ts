@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FAMILIES, barColor, chunks, defaultEffort, meter, effortColor, effortFromCommand, familiesFrom, family, mainEffort, modelColor, parseEffort, parseGitStatus, pickerModels, prettyModel, quotaColor, quotas, rows, sameModel, sameRows, tokens, withSeen } from './format'
+import { FAMILIES, barColor, chunks, defaultEffort, inheritedEffort, meter, effortColor, effortFromCommand, familiesFrom, family, mainEffort, modelColor, parseEffort, parseGitStatus, pickerModels, prettyModel, quotaColor, quotas, rows, sameModel, sameRows, tokens, withSeen } from './format'
 
 const base = { model: 'claude-opus-5-5', dir: '/x/main-2', branch: 'main', staged: 1, modified: 2, untracked: 3,
   percent: 37, tokensIn: 45_230, tokensOut: 1_200, cacheRead: 38_100, usd: 1.234, ms: 125_000, quotas: [] }
@@ -175,6 +175,21 @@ describe('statusbar rows', () => {
     expect(defaultEffort(settings, 'claude-opus-5-5')).toBe('high')
     expect(defaultEffort({}, 'claude-opus-5-5')).toBeUndefined()
     expect(defaultEffort({ modelSettings: { 'claude-opus-5-5': { effortLevel: 'auto' } }, effortLevel: 'low' }, 'claude-opus-5-5')).toBe('low')
+  })
+
+  test("a new version takes the newest older version's saved effort", async () => {
+    const saved = (m: Record<string, string>) => ({ modelSettings: Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { effortLevel: v }])) })
+    const opus = saved({ 'claude-opus-5-5': 'medium', 'claude-opus-4-1': 'low' })
+    expect(inheritedEffort(opus, 'claude-opus-5-6')).toBe('medium')
+    expect(inheritedEffort(opus, 'claude-opus-5-6[1m]')).toBe('medium')
+    expect(inheritedEffort(saved({ 'claude-opus-5-5': 'auto', 'claude-opus-4-1': 'low' }), 'claude-opus-5-6')).toBe('low')
+    expect(inheritedEffort(saved({ 'claude-opus-5-6': 'auto', 'claude-opus-5-5': 'medium' }), 'claude-opus-5-6')).toBeUndefined()
+    expect(inheritedEffort(saved({ 'claude-opus-5-6': 'low', 'claude-opus-5-5': 'medium' }), 'claude-opus-5-6[1m]')).toBeUndefined()
+    expect(inheritedEffort(saved({ 'claude-opus-6-0': 'low' }), 'claude-opus-5-6')).toBeUndefined()
+    expect(inheritedEffort(saved({ 'claude-sonnet-5-5': 'medium' }), 'claude-opus-5-6')).toBeUndefined()
+    expect(inheritedEffort(opus, 'opus')).toBeUndefined()
+    expect(inheritedEffort(opus, 'some-gateway-model')).toBeUndefined()
+    expect(inheritedEffort({}, 'claude-opus-5-6')).toBeUndefined()
   })
 
   test('effort colors rise with cost', async () => {

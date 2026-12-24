@@ -581,3 +581,28 @@ describe('the spinner line under Clean View', () => {
     expect(await shown($)).toBe(true)
   })
 })
+
+describe('effort follows the family', () => {
+  test("a new version starts at the level saved for its family's older version", async ($, on) => {
+    const w = fresh({ model: 'claude-opus-5-6', modelSettings: { 'claude-opus-5-5': { effortLevel: 'xhigh' } } })
+    world(on, w); await start($); await $.command.run(STATUSBAR)
+    expect(w.commands).toContain('effort xhigh')
+    const ui = await $.ui.mount(BAND)
+    expect(await ui.find({ type: 'Box', backgroundColor: '#ff8700' })).toBeDefined()
+    await ui.unmount()
+  })
+
+  test('a version with a level of its own is left alone', async ($, on) => {
+    const w = fresh({ model: 'claude-opus-5-6', modelSettings: { 'claude-opus-5-6': { effortLevel: 'low' }, 'claude-opus-5-5': { effortLevel: 'xhigh' } } })
+    world(on, w); await start($)
+    expect(w.commands.filter(c => c.startsWith('effort'))).toEqual([])
+  })
+
+  test('switching to a new version mid-session runs nothing: the level carries', async ($, on) => {
+    const w = fresh({ modelSettings: { 'claude-opus-5-5': { effortLevel: 'xhigh' } } })
+    const clock = world(on, w); await start($)
+    w.model = 'claude-opus-5-6'
+    await clock.advance(1_000)
+    expect(w.commands.filter(c => c.startsWith('effort'))).toEqual([])
+  })
+})

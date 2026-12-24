@@ -7,7 +7,7 @@ import {
   BAR_CELLS, addFinal, card, isFinalAnswer, startChecklist, taskCreated, taskUpdated, todosWritten, turnEnded,
   agentSpawned, agentStatuses, finalsFromMessages, isRunning, activityOf, activitySet, fileChanged, trailFor, trailLine, reopened, revealsNotes, startsCard, toolChecklist, checklistReply, turnOutcome, withCleanViewNote,
 } from './clean'
-import { EFFORTS, GIT_STATUS, chunks, GIT_TIMEOUT_MS, FAMILIES, defaultEffort, effortColor, effortFromCommand, familiesFrom, mainEffort, modelColor, parseGitStatus, pickerModels, quotas, rows, sameModel, sameRows, withSeen } from './format'
+import { EFFORTS, GIT_STATUS, chunks, GIT_TIMEOUT_MS, FAMILIES, defaultEffort, effortColor, inheritedEffort, effortFromCommand, familiesFrom, mainEffort, modelColor, parseGitStatus, pickerModels, quotas, rows, sameModel, sameRows, withSeen } from './format'
 import type { PickerModel, SeenModels } from './format'
 
 const figures = atom({ plugin: 'statusbar', key: 'figures' } as const, null)
@@ -265,6 +265,25 @@ async function setUp($: EngineInterface) {
   if (await read($, cleanView)) await registerChecklist($)
   await seedTurn($)
   await refresh($)
+  await inheritEffort($)
+}
+
+// /effort run by this plugin: Claude Code prints nothing for it and this plugin's own /effort hook is skipped,
+// so the level it applied is recorded here
+async function applyEffort($: EngineInterface, level: string) {
+  const r = await $.command.run({ command: 'effort', args: level }).catch(err => void $.ui.toast(`/effort ${level} failed: ${String(err)}`))
+  const applied = r && effortFromCommand(level, r.text ?? '')
+  if (!applied) return
+  await update($, effort, () => applied)
+  await update($, figures, now => now && { ...now, effort: applied })
+}
+
+// A family's new version has no level saved: give it the older version's, once, which /effort then saves for it.
+// Only here, at the start: within a session the level carries across a model switch
+async function inheritEffort($: EngineInterface) {
+  const [settings, model] = await Promise.all([$.settings.read().catch(() => undefined), $.session.model()])
+  const level = settings && inheritedEffort(settings as Parameters<typeof inheritedEffort>[0], model)
+  if (level) await applyEffort($, level)
 }
 
 // Live figures between events, like a statusLine command re-run by the CLI; git stays on events.
@@ -482,14 +501,7 @@ export const register: Register = (on, options) => {
     // Same as typing it, so Claude Code's own checks (the model-switch confirm) still apply
     const run = (command: 'model' | 'effort', args: string) =>
       $.command.run({ command, args }).catch(err => void $.ui.toast(`/${command} ${args} failed: ${String(err)}`))
-    // Claude Code prints nothing for a plugin's /effort and this plugin's /effort hook is skipped, so record it here
-    const pickEffort = async (level: string) => {
-      const r = await run('effort', level)
-      const applied = r && effortFromCommand(level, r.text ?? '')
-      if (!applied) return
-      await update($, effort, () => applied)
-      await update($, figures, now => now && { ...now, effort: applied })
-    }
+    const pickEffort = (level: string) => applyEffort($, level)
     // /config's Model row switches in milliseconds; /model takes a second or two behind its own screen.
     // The row refuses what only a dialog may decide (the long-conversation confirm, Fable's consent): then /model asks
     const pickModel = async (m: PickerModel) => {
