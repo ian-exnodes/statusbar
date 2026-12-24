@@ -11,6 +11,14 @@ claude plugin update statusbar@ian-exnodes
 
 Then `/reload-plugins` in an open session, or start a new `claude`.
 
+## 0.9.16 (2026-12-24)
+
+### Changed
+
+- The picker always lists the newest version of each model family, as soon as Claude Code knows about it: you no longer
+  have to run a model once before its button shows the new version.
+- Older versions no longer take up buttons. One shows only while the session is on it; `/model <id>` still switches to any.
+
 ## 0.9.15 (2026-12-24)
 
 ### Changed

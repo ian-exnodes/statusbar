@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FAMILIES, barColor, chunks, defaultEffort, inheritedEffort, meter, effortColor, effortFromCommand, familiesFrom, family, mainEffort, modelColor, parseEffort, parseGitStatus, pickerModels, prettyModel, quotaColor, quotas, rows, sameModel, sameRows, tokens, withSeen } from './format'
+import { FAMILIES, barColor, chunks, defaultEffort, inheritedEffort, latestFrom, meter, effortColor, effortFromCommand, familiesFrom, family, mainEffort, modelColor, parseEffort, parseGitStatus, pickerModels, prettyModel, quotaColor, quotas, rows, sameModel, sameRows, tokens, withSeen } from './format'
 
 const base = { model: 'claude-opus-5-5', dir: '/x/main-2', branch: 'main', staged: 1, modified: 2, untracked: 3,
   percent: 37, tokensIn: 45_230, tokensOut: 1_200, cacheRead: 38_100, usd: 1.234, ms: 125_000, quotas: [] }
@@ -273,10 +273,20 @@ describe('the model picker', () => {
     expect(labels({}, undefined, ['haiku', 'sonnet', 'opus', 'fable', 'zeta'])).toContain('Zeta')
   })
 
-  test('the newest id of a family labels its button; older ones from modelSettings get their own slot', async () => {
+  test('only the newest version of a family is listed, and an older one only while the session is on it', async () => {
     const settings = { modelSettings: { 'claude-opus-4-1': {}, 'claude-opus-5-5': {}, default: {}, opus: {}, 'gpt-5': {} } }
-    expect(labels(settings, 'claude-opus-5-5')).toEqual(['Haiku', 'Sonnet', 'Opus 5.5', 'Fable', 'Opus 4.1'])
-    expect(pickerModels(settings).at(-1)).toEqual({ id: 'claude-opus-4-1', label: 'Opus 4.1' })
+    expect(labels(settings, 'claude-opus-5-5')).toEqual(['Haiku', 'Sonnet', 'Opus 5.5', 'Fable'])
+    expect(labels(settings, 'claude-opus-4-1')).toEqual(['Haiku', 'Sonnet', 'Opus 5.5', 'Fable', 'Opus 4.1'])
+    expect(pickerModels(settings, 'claude-opus-4-1').at(-1)).toEqual({ id: 'claude-opus-4-1', label: 'Opus 4.1' })
+  })
+
+  test("the newest id per family is read from Claude Code's own model list", async () => {
+    const file = (ids: string[]) => JSON.stringify({ oauthAccount: { x: 1 }, additionalModelCostsCache: Object.fromEntries(ids.map(id => [id, {}])) })
+    expect(latestFrom(file(['claude-opus-5', 'claude-opus-5-6', 'claude-opus-4-5-20251101', 'claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'gpt-5'])))
+      .toEqual({ opus: 'claude-opus-5-6', haiku: 'claude-haiku-5-5' })
+    for (const bad of ['', '{"half":', 'null', '[]', '{}', '{"additionalModelCostsCache":null}', '{"additionalModelCostsCache":"x"}']) {
+      expect(latestFrom(bad)).toEqual({})
+    }
   })
 
   test('a [1m] session model lights its family button and adds no slot', async () => {
@@ -294,10 +304,10 @@ describe('the model picker', () => {
     expect(withSeen({}, 'us.anthropic.claude-opus-5-5-v1')).toBeUndefined()
   })
 
-  test('past the cap, the newest older ids stay and the current model keeps a slot', async () => {
-    const many = Object.fromEntries(['1-0', '2-0', '3-0', '3-5', '6-0'].map(v => [`claude-opus-${v}`, {}]))
-    expect(labels({ modelSettings: many })).toEqual(['Haiku', 'Sonnet', 'Opus 6.0', 'Fable', 'Opus 3.5', 'Opus 3.0'])
-    expect(labels({ modelSettings: many }, 'claude-opus-1-0').slice(4)).toEqual(['Opus 3.5', 'Opus 1.0'])
+  test('past the cap, the current model keeps a slot', async () => {
+    const many = ['haiku', 'sonnet', 'opus', 'fable', 'zeta', 'eta', 'theta']
+    expect(labels({}, undefined, many)).toHaveLength(6)
+    expect(labels({}, 'claude-theta-1-0', many)).toEqual(['Haiku', 'Sonnet', 'Opus', 'Fable', 'Zeta', 'Theta 1.0'])
   })
 })
 

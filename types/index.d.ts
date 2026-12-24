@@ -49,7 +49,7 @@ export type StatusFigures = {
   turnDelta?: number
   /** 5h and 7d windows; empty off a Claude subscription or before the first reading. */
   quotas: StatusQuota[]
-  /** The picker's models: a button per family from the /config Model row, then older ids from modelSettings. */
+  /** The picker's models: a button per family from the /config Model row, then the session's own model when it is an older version. */
   models?: { id: string; label: string; alias?: string }[]
 }
 

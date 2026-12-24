@@ -87,15 +87,15 @@ The 5h and 7d bars appear only on a Claude subscription, once Claude Code has re
 
 Press `⚙ Command` (or run `/statusbar`) to open a small box above the prompt:
 
-    MODEL   Haiku 5.5  Sonnet 5.5  Opus  Fable 5.2   ✕
+    MODEL   Haiku 5.5  Sonnet 5.6  Opus 5.6  Fable 5.2   ✕
     EFFORT  Low  Medium  High  Xhigh  Max
 
-The MODEL families come from Claude Code's own Model list in `/config`, so a new family shows up by itself. A family
-button shows the newest version you have run (`Fable 5.2`), or just the family name (`Opus`) until you have run one.
-A family button always switches to that family's newest model.
+The MODEL row lists the newest version of each family. The families come from Claude Code's own Model list in `/config`,
+and the version numbers from the model list Claude Code keeps in `~/.claude.json`, so a new model shows up by itself,
+before you have run it. If that list can't be read, a button shows the newest version you have run, or just the family
+name (`Opus`). A family button always switches to that family's newest model.
 
-Older versions of a family that you have set an effort for with `/effort` (saved in `modelSettings`) are added after these,
-newest first, up to 6 in all (the model you are on always keeps a place). Those switch with `/model <id>`, so an older Opus stays that Opus.
+Older versions are not listed. If the session is on one (after `/model claude-opus-5-5`, say), it gets its own button until you switch away.
 
 The current model and effort are highlighted. A model is set through `/config`'s Model setting, which switches
 at once and, like `/model`, also makes it your default for new sessions. When Claude Code needs to ask first (in a
@@ -223,6 +223,7 @@ If you already have a `statusLine` command in `~/.claude/settings.json`, it keep
 
 Read-only git commands in the session's folder (`git branch --show-current`, `git diff --numstat`, `git diff --cached --numstat`). It makes no network calls.
 
+- **What it reads:** `~/.claude.json`, for the names of the newest models only. Nothing else in that file is kept or sent anywhere.
 - **What it writes:** your Clean View on/off choice, in the plugin's own store under your Claude Code configuration folder. Nothing else.
 - **The picker:** when you pick, it changes `/config`'s Model setting or runs `/model` or `/effort`, as you would.
 - **A tool for Claude:** while Clean View is on, the session gets one tool from this plugin, `mcp__statusbar__checklist`, which Claude uses to send its plan to the Clean View card. It only reads the list it is given. It sits in Claude's tool list from the start, which adds its short description to each request. With Clean View off at session start it is not registered at all; turned off mid-session, it stays listed until the next session and answers Claude that the list was not shown.

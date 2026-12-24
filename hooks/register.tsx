@@ -7,7 +7,7 @@ import {
   BAR_CELLS, addFinal, card, isFinalAnswer, startChecklist, taskCreated, taskUpdated, todosWritten, turnEnded,
   agentSpawned, agentStatuses, finalsFromMessages, isRunning, activityOf, activitySet, fileChanged, trailFor, trailLine, reopened, revealsNotes, startsCard, toolChecklist, checklistReply, turnOutcome, withCleanViewNote,
 } from './clean'
-import { EFFORTS, GIT_STATUS, chunks, GIT_TIMEOUT_MS, FAMILIES, defaultEffort, effortColor, inheritedEffort, effortFromCommand, familiesFrom, mainEffort, modelColor, parseGitStatus, pickerModels, quotas, rows, sameModel, sameRows, withSeen } from './format'
+import { EFFORTS, GIT_STATUS, chunks, GIT_TIMEOUT_MS, FAMILIES, defaultEffort, effortColor, inheritedEffort, latestFrom, effortFromCommand, familiesFrom, mainEffort, modelColor, parseGitStatus, pickerModels, quotas, rows, sameModel, sameRows, withSeen } from './format'
 import type { PickerModel, SeenModels } from './format'
 
 const figures = atom({ plugin: 'statusbar', key: 'figures' } as const, null)
@@ -20,7 +20,13 @@ const effort = atom({ plugin: 'statusbar', key: 'effort' } as const, null)
 // hears Esc) but docks full height beside the transcript in the fullscreen layout; the small box won
 const isPickerOpen = atom({ plugin: 'statusbar', key: 'isPickerOpen' } as const, false)
 
-const togglePicker = ($: EngineInterface) => update($, isPickerOpen, open => !open)
+// Opening looks the models up again, so one released since the session started is there
+const togglePicker = async ($: EngineInterface) => {
+  await update($, isPickerOpen, open => !open)
+  if (!(await read($, isPickerOpen))) return
+  await readModels($)
+  await refresh($)
+}
 const closePicker = ($: EngineInterface) => update($, isPickerOpen, () => false)
 
 // Clean View: hides Claude's work rows and shows a checklist card (pure logic in clean.ts)
@@ -183,12 +189,21 @@ const cleanCard = async ($: EngineInterface, e: RenderInput<'AbovePrompt'>) => {
   )
 }
 
-// The families /config's Model row offers, read at session start and when the picker opens
+// The families /config's Model row offers and the newest version of each, read at session start and when the picker opens
 let families: readonly string[] = FAMILIES
+let latest: SeenModels = {}
 
-const readFamilies = async ($: EngineInterface) => {
-  const rows = await $.config.list().catch(() => undefined)
+// CLAUDE_CONFIG_DIR moves .claude.json too; USERPROFILE is Windows' HOME
+const readLatest = async ($: EngineInterface) => {
+  const [config, home, profile] = await Promise.all([$.env.get('CLAUDE_CONFIG_DIR'), $.env.get('HOME'), $.env.get('USERPROFILE')])
+  const dir = config || home || profile
+  return dir ? latestFrom(await $.fs.read(`${dir}/.claude.json`)) : {}
+}
+
+const readModels = async ($: EngineInterface) => {
+  const [rows, found] = await Promise.all([$.config.list().catch(() => undefined), readLatest($).catch(() => ({}))])
   families = familiesFrom(rows?.find(r => r.key === 'model')?.options)
+  latest = found
 }
 
 // The newest id seen per family; the store is untyped, so anything but a plain object of strings reads as none
@@ -235,7 +250,7 @@ async function refresh($: EngineInterface) {
       ms: now - usage.startedAt,
       turnDelta: delta ?? undefined,
       quotas: quotas(usage.rateLimits, now),
-      models: pickerModels(settings as Parameters<typeof pickerModels>[0], model, families, seen),
+      models: pickerModels(settings as Parameters<typeof pickerModels>[0], model, families, seen, latest),
     }
   })
 }
@@ -374,7 +389,7 @@ export const register: Register = (on, options) => {
     // A failed read means no offer, never a skipped session start
     canOffer = isWindows && await Promise.all([$.env.get('SSH_CONNECTION'), $.env.get('SSH_CLIENT'), $.env.get('SSH_TTY'), $.store.get('fullscreenAsked')])
       .then(([conn, client, tty, isAsked]) => !conn && !client && !tty && isAsked !== true, () => false)
-    await readFamilies($)
+    await readModels($)
     await setUp($)
     ticker?.cancel()
     ticker = $.clock.every(1000, () => tick($))
@@ -468,8 +483,6 @@ export const register: Register = (on, options) => {
 
   // A second way in, in case a click on ⚙ under the prompt does not reach the plugin
   on('command.run', { command: 'statusbar' }, async $ => {
-    await readFamilies($)
-    await refresh($)
     await togglePicker($)
     return { text: '' }
   })

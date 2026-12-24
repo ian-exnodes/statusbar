@@ -89,23 +89,32 @@ export const withSeen = (seen: SeenModels, id: string): SeenModels | undefined =
   return fam && (!old || version(id) > version(old)) ? { ...seen, [fam]: id } : undefined
 }
 
-// One button per family, labelled by the newest id known (modelSettings, seen, the session's model), else its name.
-// /effort saves a level per model id in modelSettings: any Claude id there is one the person has used, and an older
-// one than its family's button gets its own slot. Aliases, 'default' and other vendors' ids have no claude-<family>-<n>.
-// Past the cap the newest stay, and the session's model always keeps a slot so the picker can highlight it
-export const pickerModels = (settings: EffortSettings, current?: string, families: readonly string[] = FAMILIES, seen: SeenModels = {}): PickerModel[] => {
-  const known = [...Object.keys(settings.modelSettings ?? {}), ...Object.values(seen), ...(current ? [current] : [])].filter(id => id.startsWith('claude-') && family(id))
-  const newest = (fam: string) => known.filter(id => family(id) === fam).reduce<string | undefined>((best, id) => !best || version(id) > version(best) ? id : best, undefined)
+// The newest id per family in ~/.claude.json, from the price list Claude Code keeps there and updates by itself.
+// That file is Claude Code's own and undocumented: anything unexpected in it reads as nothing known
+export const latestFrom = (claudeJson: string): SeenModels => {
+  try {
+    const list: unknown = JSON.parse(claudeJson)?.additionalModelCostsCache
+    if (typeof list !== 'object' || list === null) return {}
+    return Object.keys(list).reduce<SeenModels>((seen, id) => withSeen(seen, id) ?? seen, {})
+  } catch {
+    return {}
+  }
+}
+
+// One button per family, labelled by the newest id known (Claude Code's list, seen, modelSettings, the session's
+// model), else its name. Aliases, 'default' and other vendors' ids have no claude-<family>-<n>.
+// An older version gets a slot only while the session is on it, so the picker can highlight it
+export const pickerModels = (settings: EffortSettings, current?: string, families: readonly string[] = FAMILIES, ...seen: SeenModels[]): PickerModel[] => {
+  const known = [...Object.keys(settings.modelSettings ?? {}), ...seen.flatMap(s => Object.values(s)), ...(current ? [current] : [])]
+  const newest = known.reduce<SeenModels>((best, id) => withSeen(best, id) ?? best, {})
   const found: PickerModel[] = families.map(fam => {
-    const id = newest(fam)
+    const id = newest[fam]
     return { id: id ?? fam, label: id ? prettyModel(id) : capital(fam), alias: fam }
   })
-  for (const id of [...new Set(known)].sort((a, b) => version(b) - version(a))) {
-    if (!found.some(m => sameModel(m.id, id))) found.push({ id, label: prettyModel(id) })
-  }
   const shown = found.slice(0, PICKER_MAX)
-  const own = current && found.find(m => sameModel(m.id, current))
-  return own && !shown.includes(own) ? [...shown.slice(0, PICKER_MAX - 1), own] : shown
+  if (!current?.startsWith('claude-') || !family(current) || shown.some(m => sameModel(m.id, current))) return shown
+  const own = found.find(m => sameModel(m.id, current)) ?? { id: current, label: prettyModel(current) }
+  return [...shown.slice(0, PICKER_MAX - 1), own]
 }
 
 // turn.step fires for subagents too, and an agent may run at its own effort: only the main loop's counts
